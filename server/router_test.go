@@ -33,6 +33,7 @@ need to, because the Go test framework launches a separate process for each test
 */
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -62,7 +63,7 @@ const mainConfig = `
 		"/test1/(.*)":				"{PORT5000}/test1/$1",
 		"/test2/(.*)":				"{PORT5000}/redirect2/$1",
 		"/test3/(.*)":				"{PORT5000}/$1",
-		"/nominatim/(.*)":			"https://nominatim.openstreetmap.org/$1",
+		"/echo/(.*)":				"https://postman-echo.com/$1",
 		"/geonames/(.*)":			"http://api.geonames.org/geonames/$1",
 		"/wws/(.*)":				"ws://127.0.0.1:5100/wws/$1"
 	}
@@ -80,12 +81,12 @@ func httpStart(t *testing.T) func(t *testing.T) {
 	s.back.Addr = ":5000"
 	go s.back.ListenAndServe()
 
-	config := &Config{}
-	err := config.LoadString(mainConfig)
+	Conf = &Config{}
+	err := Conf.LoadString(mainConfig)
 	if err != nil {
 		t.Fatal("Could not load config")
 	}
-	if s.front, err = NewServer(config); err != nil {
+	if s.front, err = NewServer(); err != nil {
 		t.Fatal("Could not start server")
 	}
 
@@ -131,10 +132,22 @@ func TestVariousURL(t *testing.T) {
 	doHttp(t, "GET", "http://127.0.0.1:5002/test1/testbody", "SomeBodyText", "Method GET URL /test1/testbody BODY SomeBodyText")           // body
 	doHttp(t, "GET", "http://127.0.0.1:5002/test1/and/a/further/very/long/url/this/can/go/up/to/11kilobits/", "", "Method GET URL /test1/and/a/further/very/long/url/this/can/go/up/to/11kilobits/ BODY ")
 
-	// other host
-	doHttpFunc(t, "GET", "http://127.0.0.1:5002/nominatim/search.php?q=TechnoPark,+Stellenbosch&format=json", "", func(t *testing.T, resp_body string) {
-		if strings.Index(resp_body, "Cape Winelands") == -1 {
-			t.Errorf("nominatim search failed. Response body: %v", resp_body)
+	// other host, verifying that query parameters are passed through (postman-echo echoes them back in "args")
+	doHttpFunc(t, "GET", "http://127.0.0.1:5002/echo/get?router=test+value&n=42", "", func(t *testing.T, resp_body string) {
+		var echo struct {
+			Args map[string]string `json:"args"`
+		}
+		if err := json.Unmarshal([]byte(resp_body), &echo); err != nil {
+			t.Fatalf("postman-echo returned invalid JSON: %v. Response body: %v", err, resp_body)
+		}
+		expectedArgs := map[string]string{"router": "test value", "n": "42"}
+		if len(echo.Args) != len(expectedArgs) {
+			t.Errorf("Expected query params %v received %v", expectedArgs, echo.Args)
+		}
+		for k, v := range expectedArgs {
+			if echo.Args[k] != v {
+				t.Errorf("Expected query param %s=%q received %q", k, v, echo.Args[k])
+			}
 		}
 	})
 }
@@ -272,6 +285,7 @@ func wsServer(t *testing.T) func(t *testing.T) {
 		Handler: m,
 	}
 	go s.ListenAndServe()
+	time.Sleep(500 * time.Millisecond)
 
 	return func(t *testing.T) {
 		s.Close()
@@ -281,6 +295,10 @@ func wsServer(t *testing.T) func(t *testing.T) {
 func TestWebsocket(t *testing.T) {
 	expected := "Backend Websocket Received : testing webserver"
 	cleanup := wsServer(t)
+
+	close := httpStart(t)
+	defer close(t)
+
 	origin := "http://localhost/"
 	url := "ws://127.0.0.1:5002/wws/x"
 	ws, err := websocket.Dial(url, "", origin)

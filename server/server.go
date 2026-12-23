@@ -52,32 +52,32 @@ func (f *frontServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 // NewServer creates a new server instance; starting up logging and creating a routing instance.
-func NewServer(config *Config) (*Server, error) {
+func NewServer() (*Server, error) {
 	var err error
 	s := &Server{}
-	s.configHttp = config.HTTP
+	s.configHttp = Conf.HTTP
 	s.udpConnPool = NewUDPConnectionPool()
 
-	s.debugRoutes = config.DebugRoutes
-	s.accessLogFile = config.AccessLog
-	s.errorLog = log.New(pickLogfile(config.ErrorLog), false)
-	if config.LogLevel != "" {
-		if lev, err := log.ParseLevel(config.LogLevel); err != nil {
+	s.debugRoutes = Conf.DebugRoutes
+	s.accessLogFile = Conf.AccessLog
+	s.errorLog = log.New(pickLogfile(Conf.ErrorLog), false)
+	if Conf.LogLevel != "" {
+		if lev, err := log.ParseLevel(Conf.LogLevel); err != nil {
 			s.errorLog.Errorf("%v", err)
 		} else {
 			s.errorLog.Level = lev
 		}
 	}
 
-	if s.translator, err = newUrlTranslator(config); err != nil {
+	if s.translator, err = newUrlTranslator(); err != nil {
 		return nil, err
 	}
 
 	s.httpTransport = &http.Transport{
-		DisableKeepAlives:     config.HTTP.DisableKeepAlive,
-		MaxIdleConnsPerHost:   config.HTTP.MaxIdleConnections,
+		DisableKeepAlives:     Conf.HTTP.DisableKeepAlive,
+		MaxIdleConnsPerHost:   Conf.HTTP.MaxIdleConnections,
 		DisableCompression:    true,
-		ResponseHeaderTimeout: time.Second * time.Duration(config.HTTP.ResponseHeaderTimeout),
+		ResponseHeaderTimeout: time.Second * time.Duration(Conf.HTTP.ResponseHeaderTimeout),
 	}
 	s.httpTransport.Proxy = func(req *http.Request) (*url.URL, error) {
 		return s.translator.getProxy(s.errorLog, req.URL.Host)
@@ -96,9 +96,9 @@ func NewServer(config *Config) (*Server, error) {
 	}
 
 	s.errorLog.Info("Router starting with:")
-	s.errorLog.Infof(" DisableKeepAlives: %v", config.HTTP.DisableKeepAlive)
-	s.errorLog.Infof(" MaxIdleConnsPerHost: %v", config.HTTP.MaxIdleConnections)
-	s.errorLog.Infof(" ResponseHeaderTimeout: %v", config.HTTP.ResponseHeaderTimeout)
+	s.errorLog.Infof(" DisableKeepAlives: %v", Conf.HTTP.DisableKeepAlive)
+	s.errorLog.Infof(" MaxIdleConnsPerHost: %v", Conf.HTTP.MaxIdleConnections)
+	s.errorLog.Infof(" ResponseHeaderTimeout: %v", Conf.HTTP.ResponseHeaderTimeout)
 	s.wsdlMatch = regexp.MustCompile(`([^/]\w+)\.(wsdl)$`)
 	return s, nil
 }
@@ -146,19 +146,28 @@ func (s *Server) ListenAndServe() error {
 		hs.Handler = apachelog.NewHandler(hs.Handler, accessLog)
 
 		var err error
+		if secure {
+			var certs *certReloader
+			certs, err = newCertReloader(s.configHttp.CertFile, s.configHttp.CertKeyFile, s.errorLog)
+			if err != nil {
+				errors <- err
+				return
+			}
+			stopWatch := make(chan struct{})
+			defer close(stopWatch)
+			go certs.watch(stopWatch)
+
+			hs.TLSConfig = &tls.Config{
+				MinVersion:               tls.VersionTLS12,
+				PreferServerCipherSuites: true,
+				GetCertificate:           certs.GetCertificate,
+			}
+		}
 		for {
 			if secure {
-				if serviceconfig.IsContainer() {
-					err = fetchCerts(s.configHttp.CertFile, s.configHttp.CertKeyFile)
-					if err != nil {
-						break
-					}
-				}
-				hs.TLSConfig = &tls.Config{
-					MinVersion:               tls.VersionTLS12,
-					PreferServerCipherSuites: true,
-				}
-				err = hs.ListenAndServeTLS(s.configHttp.CertFile, s.configHttp.CertKeyFile)
+				// Certificates are served via TLSConfig.GetCertificate, so no
+				// files are passed here
+				err = hs.ListenAndServeTLS("", "")
 			} else {
 				err = hs.ListenAndServe()
 			}
@@ -202,7 +211,7 @@ func fetchCerts(certPath, certKeyPath string) error {
 		return err
 	}
 
-	//fetch the file contents and store them in the paths supplied
+	// fetch the file contents and store them in the paths supplied
 	bytes, err := serviceconfig.GetConfigFile("", serviceName, serviceConfigVersion, filepath.Base(certPath), false)
 	if err != nil {
 		return err

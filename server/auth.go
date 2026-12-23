@@ -3,7 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,14 +16,15 @@ import (
 
 /*
 Sample PureHub response:
-{
-	"access_token": "a-long-token",
-	"token_type": "bearer",
-	"expires_in": 3599,
-	"userName": "user@example.com",
-	".issued": "Thu, 12 Feb 2015 12:15:23 GMT",
-	".expires": "Thu, 12 Feb 2015 13:15:23 GMT"
-}
+
+	{
+		"access_token": "a-long-token",
+		"token_type": "bearer",
+		"expires_in": 3599,
+		"userName": "user@example.com",
+		".issued": "Thu, 12 Feb 2015 12:15:23 GMT",
+		".expires": "Thu, 12 Feb 2015 13:15:23 GMT"
+	}
 */
 type pureHubAuthResponse struct {
 	AccessToken string `json:"access_token"`
@@ -149,7 +150,7 @@ func pureHubGetToken(log *log.Logger, target *targetPassThroughAuth) error {
 		return fmt.Errorf("http.Post: %v", err)
 	}
 	defer resp.Body.Close()
-	body, err := ioutil.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
 	if err == nil {
 		var token pureHubAuthResponse
 		if err = json.Unmarshal(body, &token); err == nil {
