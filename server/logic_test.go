@@ -1,21 +1,22 @@
 package server
 
 import (
-	"gotest.tools/v3/assert"
 	"net/http"
 	"net/url"
 	"testing"
+
+	"gotest.tools/v3/assert"
 )
 
 // These tests do not actually launch a live router. They simply test abstract functionality.
 
 func routeSetFromConfig(t *testing.T, cfg_json string) *routeSet {
-	cfg := &Config{}
-	err := cfg.LoadString(cfg_json)
+	Conf = &Config{}
+	err := Conf.LoadString(cfg_json)
 	if err != nil {
 		t.Fatal(err)
 	}
-	translator, err := newUrlTranslator(cfg)
+	translator, err := newUrlTranslator()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,15 +24,15 @@ func routeSetFromConfig(t *testing.T, cfg_json string) *routeSet {
 }
 
 func badRouteSetFromConfig(t *testing.T, cfgJSON string, expectErr string) {
-	cfg := &Config{}
-	err := cfg.LoadString(cfgJSON)
+	Conf = &Config{}
+	err := Conf.LoadString(cfgJSON)
 	if err != nil {
 		if err.Error() != expectErr {
 			t.Fatalf("Expected to fail with '%v', but actually failed with '%v'", expectErr, err)
 		}
 		return
 	}
-	_, err = newUrlTranslator(cfg)
+	_, err = newUrlTranslator()
 	if err != nil {
 		if err.Error() != expectErr {
 			t.Fatalf("Expected to fail with '%v', but actually failed with '%v'", expectErr, err)

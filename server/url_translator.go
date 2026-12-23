@@ -290,20 +290,20 @@ func parseValidHosts(r *ConfigRoute) ([]*regexp.Regexp, error) {
 }
 
 // Turn a configuration into a runnable urlTranslator
-func newUrlTranslator(config *Config) (urlTranslator, error) {
+func newUrlTranslator() (urlTranslator, error) {
 	rs := &routeSet{}
 
-	err := config.verify()
+	err := Conf.verify()
 	if err != nil {
 		return nil, err
 	}
 
-	if config.Proxy != "" {
-		rs.proxy, _ = url.Parse(config.Proxy) // config.verify() ensures that the proxy is a legal URL
+	if Conf.Proxy != "" {
+		rs.proxy, _ = url.Parse(Conf.Proxy) // config.verify() ensures that the proxy is a legal URL
 	}
 
 	targets := map[string]*target{}
-	for name, ctarget := range config.Targets {
+	for name, ctarget := range Conf.Targets {
 		t := newTarget()
 		t.baseUrl = ctarget.URL
 		t.useProxy = ctarget.UseProxy
@@ -312,7 +312,7 @@ func newUrlTranslator(config *Config) (urlTranslator, error) {
 		targets[name] = t
 	}
 
-	for match, replaceAny := range config.Routes {
+	for match, replaceAny := range Conf.Routes {
 		// replace must be either a string or a ConfigRoute
 		configRoute := ConfigRoute{}
 		if str, ok := replaceAny.(string); ok {

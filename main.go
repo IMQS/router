@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/IMQS/gowinsvc/service"
@@ -32,15 +33,15 @@ func realMain() (result int) {
 		flags.Parse(os.Args[1:])
 	}
 
-	config := &server.Config{}
+	server.Conf = &server.Config{}
 
-	err := config.LoadFile(*configFile)
+	err := server.Conf.LoadFile(*configFile)
 	if err != nil {
 		panic(fmt.Errorf("Error loading '%s': %v", *configFile, err))
 	}
 
 	if os.Getenv("DISABLE_HTTPS_REDIRECT") == "1" {
-		config.HTTP.RedirectHTTP = false
+		server.Conf.HTTP.RedirectHTTP = false
 	}
 
 	envHttpPort := os.Getenv("HTTP_PORT")
@@ -49,11 +50,11 @@ func realMain() (result int) {
 		if err != nil {
 			panic(fmt.Errorf("Invalid HTTP_PORT environment variable '%v'", envHttpPort))
 		}
-		config.HTTP.Port = uint16(port)
+		server.Conf.HTTP.Port = uint16(port)
 	}
 
 	if *showHttpPort {
-		fmt.Printf("%v", config.HTTP.GetPort())
+		fmt.Printf("%v", server.Conf.HTTP.GetPort())
 		result = 0
 		return
 	}
@@ -64,11 +65,26 @@ func realMain() (result int) {
 		if err != nil {
 			panic(fmt.Errorf("Invalid HTTPS_PORT environment variable '%v'", envHttpsPort))
 		}
-		config.HTTP.HTTPSPort = uint16(port)
-		config.HTTP.EnableHTTPS = true
+		server.Conf.HTTP.HTTPSPort = uint16(port)
+		server.Conf.HTTP.EnableHTTPS = true
 	}
 
-	server, err := server.NewServer(config)
+	envSSLPath := os.Getenv("SSL_PATH")
+	if envSSLPath != "" {
+		server.Conf.HTTP.CertFromDisk = true
+		if server.Conf.HTTP.CertFile == "" {
+			server.Conf.HTTP.CertFile = envSSLPath + "/fullchain.pem"
+		} else {
+			server.Conf.HTTP.CertFile = filepath.Join(envSSLPath, filepath.Base(server.Conf.HTTP.CertFile))
+		}
+		if server.Conf.HTTP.CertKeyFile == "" {
+			server.Conf.HTTP.CertKeyFile = envSSLPath + "/privkey.pem"
+		} else {
+			server.Conf.HTTP.CertKeyFile = filepath.Join(envSSLPath, filepath.Base(server.Conf.HTTP.CertKeyFile))
+		}
+	}
+
+	server, err := server.NewServer()
 	if err != nil {
 		panic(fmt.Errorf("Error starting server: %v", err))
 	}

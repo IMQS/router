@@ -70,6 +70,8 @@ is performed as one would assume, but that is only after a particular route has 
 in terms of the number of slashes in the prefix, is 10. In other words prefixes beyond /a/b/c/d/(.*) won't work correctly.
 */
 
+var Conf *Config
+
 type AuthPassThroughType string
 
 const (
@@ -101,6 +103,7 @@ type ConfigHTTP struct {
 	EnableHTTPS           bool
 	CertFile              string
 	CertKeyFile           string
+	CertFromDisk          bool
 	DisableKeepAlive      bool
 	MaxIdleConnections    int
 	ResponseHeaderTimeout int
